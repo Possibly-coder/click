@@ -1199,6 +1199,49 @@ def test_missing_envvar_sequence(runner, envvar, expected):
     assert f"Error: Missing option {expected}." in result.output
 
 
+def test_missing_envvar_auto_prefix(runner):
+    """With ``show_envvar``, the error hint names the variable derived from
+    ``auto_envvar_prefix``, the same one the help page shows.
+    """
+
+    @click.command(context_settings={"auto_envvar_prefix": "MYAPP"})
+    @click.option("--port", type=int, required=True, show_envvar=True)
+    @click.option("--host", required=True)
+    def cli(port, host):
+        pass
+
+    result = runner.invoke(cli, ["--help"])
+    assert "[env var: MYAPP_PORT; required]" in result.output
+
+    result = runner.invoke(cli, ["--host", "x"])
+    assert result.exit_code == 2
+    assert "Error: Missing option '--port' (env var: 'MYAPP_PORT')." in result.output
+
+    result = runner.invoke(cli, ["--host", "x", "--port", "abc"])
+    assert result.exit_code == 2
+    assert "Invalid value for '--port' (env var: 'MYAPP_PORT')" in result.output
+
+    # Without show_envvar, the derived variable is not named.
+    result = runner.invoke(cli, ["--port", "1"])
+    assert result.exit_code == 2
+    assert "Error: Missing option '--host'." in result.output
+
+
+def test_missing_envvar_auto_prefix_disallowed(runner):
+    """An option with ``allow_from_autoenv=False`` doesn't name a derived
+    variable it would never read.
+    """
+
+    @click.command(context_settings={"auto_envvar_prefix": "MYAPP"})
+    @click.option("--port", required=True, show_envvar=True, allow_from_autoenv=False)
+    def cli(port):
+        pass
+
+    result = runner.invoke(cli, [])
+    assert result.exit_code == 2
+    assert "Error: Missing option '--port'." in result.output
+
+
 def test_case_insensitive_choice(runner):
     @click.command()
     @click.option("--foo", type=click.Choice(["Orange", "Apple"], case_sensitive=False))
